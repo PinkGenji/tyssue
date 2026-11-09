@@ -631,6 +631,15 @@ def update_prefered_area(sheet,default_prefered_area, multiplier):
         else:
             sheet.face_df.loc[i,'prefered_area'] = default_prefered_area
 
+def update_area_elasticity(sheet,default_value, multiplier):
+    for i in sheet.face_df.index:
+        cell_class = sheet.face_df.loc[i,'cell_class']
+        if cell_class in ['STB','E']:
+            sheet.face_df.loc[i,'area_elasticity'] = default_value * multiplier
+        else:
+            sheet.face_df.loc[i,'area_elasticity'] = default_value
+
+
 def auto_dummy_edges(sheet, default_tension, only_dummy = True):
     """
     This function goes through the edge dataframe, and does two things: enable dummy or basement attach effect, and
