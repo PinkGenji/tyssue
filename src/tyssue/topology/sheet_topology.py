@@ -483,7 +483,7 @@ def identify_edge_endpoints(sheet, F_cell, indirect_edge):
     # Return None if neither vertex belongs to the F cell (should not happen if preconditions are met)
     return None
 
-def fuse_single_cell(sheet, F_cell, d_min):
+def fuse_single_cell(sheet, F_cell, d_min,tau_F):
     """
     Attempt to fuse a CT cell (now in class 'F') into the STB layer.
 
@@ -535,6 +535,7 @@ def fuse_single_cell(sheet, F_cell, d_min):
     fv = next(v for v in sse_ends if v in vertices_in_fusing_cell)
     stbv = next((v for v in sse_ends if v not in vertices_in_fusing_cell), None)
     if stbv is None: #bail out on degerate case.
+        sheet.face_df.loc[F_cell,'timer'] += tau_F
         return None
     base_split_vert(sheet, stbv, stb_face, sheet.edge_df[sheet.edge_df['face'] == stb_face], epsilon=d_min, recenter=True)
     new_edge = split_vert(sheet, fv,F_cell)[0]
