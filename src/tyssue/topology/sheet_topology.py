@@ -1,6 +1,6 @@
 import logging
 import warnings
-
+from itertools import combinations
 import numpy as np
 import pandas as pd
 
@@ -437,8 +437,8 @@ def mutual_edges(sheet, fA, fB):
     dfA_index = edge_dfA.index.tolist()
     dfB_opposite = edge_dfB.opposite.tolist()
 
-    mutual_edges = list(set(dfA_index).intersection(dfB_opposite))
-    return mutual_edges
+    shared = list(set(dfA_index).intersection(dfB_opposite))
+    return shared
 
 
 def find_local_stb_stb_edge(sheet, F_cell):
@@ -454,12 +454,15 @@ def find_local_stb_stb_edge(sheet, F_cell):
     # STB neighbours of F_cell
     neighbours = sheet.get_neighbors(F_cell)
     stb_neigh = [n for n in neighbours if sheet.face_df.loc[n, 'cell_class'] == 'STB']
-    # Find mutual edges
-    mutual_edge_between_stb = mutual_edges(sheet,stb_neigh[0],stb_neigh[1])
-    if mutual_edge_between_stb is None:
-        return None
-    else:
-        return mutual_edge_between_stb[0] # As it should be a list of one edge index, just return the index integer.
+    # Try every pair of STB neighbours
+    for a, b in combinations(stb_neigh, 2):
+        for e in mutual_edges(sheet, a, b):
+            srce = sheet.edge_df.loc[e, 'srce']
+            trgt = sheet.edge_df.loc[e, 'trgt']
+            if srce in F_vertices or trgt in F_vertices:
+                return e
+    # None is returned upon nothing
+    return None
 
 
 def identify_edge_endpoints(sheet, F_cell, indirect_edge):
@@ -495,30 +498,25 @@ def fuse_single_cell(sheet, F_cell, d_min):
         - isolated STB cells,
         - broken bilayer structure,
         - simulation crashes.
-    A cell fusion behaviour function is used when a CT is fusing into the STB layer. The cell class of the selection cell
-    should become "STB" at the end of the function.
+    A cell fusion behaviour function is used when a CT is fusing into the STB layer.
+
     First, the shared STB edges that share a vertex on the F cells identified.
-
-    Secondly, split STB shared vertices that on the outer surface and create separated edges.
-
-    Thirdly, split vertex shared by STBs and CT, creating a new CT edge.
-
-    Fourthly, F class cell transition to STB class.
-
-    Lastly, new dynamic parameters need to be updated to ensure consistent physics rule.
+    Second, split STB shared vertices that on the outer surface and create separated edges.
+    Third, split vertex shared by STBs and CT, creating a new CT edge.
 
     Parameters
-    ----------
-    sheet : tyssue.Sheet
-        The current tissue sheet.
-    F_cell : int
-        Index of the cell attempting to fuse.
+        ----------
+        sheet : The current tissue sheet.
+        F_cell : int
+            Face index of the cell attempting to fuse.
+        d_min : float
+            Minimum edge length, used as epsilon when splitting the STB vertex.
 
-    Returns
-    -------
-    new_edge : int or None
-        The index of the newly created edge after fusion,
-        or None if fusion was postponed.
+        Returns
+        -------
+        unique_id : int or None
+            The unique_id of the fused cell (face indices may change after
+            reindexing), or None if fusion was postponed or the cell is missing.
     """
     if F_cell not in sheet.face_df.index:
         return None
@@ -535,7 +533,9 @@ def fuse_single_cell(sheet, F_cell, d_min):
     sse_ends = sheet.edge_df.loc[sse, ['srce','trgt']].values.astype(int).tolist()
     vertices_in_fusing_cell = face_vertices(sheet, F_cell)
     fv = next(v for v in sse_ends if v in vertices_in_fusing_cell)
-    stbv = next(v for v in sse_ends if v not in vertices_in_fusing_cell)
+    stbv = next((v for v in sse_ends if v not in vertices_in_fusing_cell), None)
+    if stbv is None: #bail out on degerate case.
+        return None
     base_split_vert(sheet, stbv, stb_face, sheet.edge_df[sheet.edge_df['face'] == stb_face], epsilon=d_min, recenter=True)
     new_edge = split_vert(sheet, fv,F_cell)[0]
     new_edge = type1_transition(sheet, new_edge, do_reindex=True, remove_tri_faces=False, multiplier=5)
