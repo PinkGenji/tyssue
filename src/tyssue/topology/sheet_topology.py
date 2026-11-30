@@ -571,8 +571,8 @@ def update_edge_activation(sheet):
         c1 = sheet.face_df.loc[f1, 'cell_class']
         c2 = sheet.face_df.loc[f2, 'cell_class']
 
-        is_stb_like_1 = c1 in ['STB', 'E']
-        is_stb_like_2 = c2 in ['STB', 'E']
+        is_stb_like_1 = c1 in ['STB', 'E', 'F']
+        is_stb_like_2 = c2 in ['STB', 'E', 'F']
 
         # Dummy edges disabled only when both sides are STB-like
         active = not (is_stb_like_1 and is_stb_like_2)
