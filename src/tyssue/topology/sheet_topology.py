@@ -319,36 +319,50 @@ def T3_transition(eptm,boundary_vertices, boundary_edges, length_threshold, mult
     vertex_edge_pairs = []
     vertex_vertex_pairs = []
         # Compute vertex-edge distances, we use positional id (pid) for computing distance, but use uid to track items.
+    # Cache read-only geometry and identifiers for the search phase.
+    # Rebuild every call; the topology mutation phase below is unchanged.
+    edge_pid = {}
+    for pid, uid in eptm.edge_df["unique_id"].items():
+        edge_pid.setdefault(uid, pid)
+    vert_pid = {}
+    for pid, uid in eptm.vert_df["unique_id"].items():
+        vert_pid.setdefault(uid, pid)
+    xy = dict(zip(eptm.vert_df.index, eptm.vert_df[["x", "y"]].to_numpy(dtype=float)))
+    edge_info = {}
+    for uid in boundary_edges:
+        pid = edge_pid[uid]
+        srce, trgt, face = eptm.edge_df.loc[pid, ["srce", "trgt", "face"]]
+        a, b = xy[srce], xy[trgt]
+        line = np.round(b - a, 7)
+        ll = np.round(np.linalg.norm(line), 7)
+        edge_info[uid] = (face, a, ll, line / ll)
     for first_vertex_uid in boundary_vertices:
-        first_vertex_pid = vert_uid_to_pos(eptm, first_vertex_uid)
+        first_vertex_pid = vert_pid[first_vertex_uid]
+        point = xy[first_vertex_pid]
+        faces = faces_by_srce[first_vertex_pid]
         for first_edge_uid in boundary_edges:
-            # convert to positional id in df.
-            first_edge_pid = edge_uid_to_pos(eptm, first_edge_uid)
-            # Utilize the faces_by_srce df, skip checking if the vertex and edge are from the same face.
-            if eptm.edge_df.loc[first_edge_pid,'face'] in faces_by_srce[first_vertex_pid]:
+            face, a, ll, line_unit = edge_info[first_edge_uid]
+            if face in faces:
                 continue
-            else: # Go ahead with the process if vertex and edge are not in the same face.
-                distance, collision_point = v_e_distance(eptm, first_edge_pid, first_vertex_pid, d_sep)
-                if distance < length_threshold:
-                    vertex_edge_pairs.append((first_vertex_uid, first_edge_uid, collision_point))
-                    boundary_vertices.remove(first_vertex_uid)
-                else:
-                    continue
-
-        # Compute vertex-vertex distances for the rest of the boundary vertices.
+            end1_p = np.round(point - a, 7)
+            dot = np.dot(end1_p / ll, line_unit)
+            if dot < 0 or dot > 1:
+                continue
+            # Preserve v_e_distance's original expression and rounding.
+            collision_point = a + dot * line_unit
+            distance = np.round(np.linalg.norm(collision_point - point), 7)
+            if distance < length_threshold:
+                vertex_edge_pairs.append((first_vertex_uid, first_edge_uid, collision_point))
+                boundary_vertices.remove(first_vertex_uid)
     for i, first_vertex_uid in enumerate(boundary_vertices):
-        first_vertex_pid = vert_uid_to_pos(eptm, first_vertex_uid)
+        first_vertex_pid = vert_pid[first_vertex_uid]
         for second_vertex_uid in boundary_vertices[i + 1:]:
-            # convert to positional id in the df
-            second_vertex_pid = vert_uid_to_pos(eptm, second_vertex_uid)
-            # Based on their positional id, and the faces_by_srce df, skip checking vertices from the same face.
+            second_vertex_pid = vert_pid[second_vertex_uid]
             common_v = [x for x in faces_by_srce[first_vertex_pid] if x in faces_by_srce[second_vertex_pid]]
-            if not common_v: # go ahead if the common_v is an empty list. 'an empty list has a False boolean value'
-                distance = v_v_distance(eptm, first_vertex_pid, second_vertex_pid)
+            if not common_v:
+                distance = np.linalg.norm(xy[first_vertex_pid] - xy[second_vertex_pid])
                 if distance < length_threshold:
                     vertex_vertex_pairs.append((first_vertex_uid, second_vertex_uid))
-            else: # if the common_v is not an empty list, then they are vertices of a face, skip checking.
-                continue
     print('vertex_edge_pairs: ', vertex_edge_pairs)
     print('vertex_vertex_pairs: ', vertex_vertex_pairs)
     # We first look at the vertex_vertex list, there are two cases.
