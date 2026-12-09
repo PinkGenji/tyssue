@@ -336,7 +336,7 @@ def T3_transition(eptm,boundary_vertices, boundary_edges, length_threshold, mult
         line = np.round(b - a, 7)
         ll = np.round(np.linalg.norm(line), 7)
         edge_info[uid] = (face, a, ll, line / ll)
-    for first_vertex_uid in boundary_vertices:
+    for first_vertex_uid in boundary_vertices.copy():
         first_vertex_pid = vert_pid[first_vertex_uid]
         point = xy[first_vertex_pid]
         faces = faces_by_srce[first_vertex_pid]
@@ -344,13 +344,10 @@ def T3_transition(eptm,boundary_vertices, boundary_edges, length_threshold, mult
             face, a, ll, line_unit = edge_info[first_edge_uid]
             if face in faces:
                 continue
-            end1_p = np.round(point - a, 7)
-            dot = np.dot(end1_p / ll, line_unit)
-            if dot < 0 or dot > 1:
-                continue
-            # Preserve v_e_distance's original expression and rounding.
-            collision_point = a + dot * line_unit
-            distance = np.round(np.linalg.norm(collision_point - point), 7)
+            first_edge_pid = edge_pid[first_edge_uid]
+            distance, collision_point = v_e_distance(
+                eptm, first_edge_pid, first_vertex_pid, d_sep
+            )
             if distance < length_threshold:
                 vertex_edge_pairs.append((first_vertex_uid, first_edge_uid, collision_point))
                 boundary_vertices.remove(first_vertex_uid)
